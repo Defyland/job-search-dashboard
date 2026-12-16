@@ -3,6 +3,7 @@ module JobDiscovery
     ADAPTERS = {
       "ashby_job_board" => JobDiscovery::Adapters::AshbyJobBoardAdapter,
       "artificialintelligencejobs_api" => JobDiscovery::Adapters::ArtificialintelligencejobsApiAdapter,
+      "backend_br_github_issues" => JobDiscovery::Adapters::BackendBrGithubIssuesAdapter,
       "bebee_jobs_page" => JobDiscovery::Adapters::BebeeJobsPageAdapter,
       "braintrust_jobs_api" => JobDiscovery::Adapters::BraintrustJobsApiAdapter,
       "careers_page_company_boards" => JobDiscovery::Adapters::CareersPageCompanyBoardsAdapter,

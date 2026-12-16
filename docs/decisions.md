@@ -5,6 +5,52 @@ rejected, and the commit/refs. Newest entries first. One entry per decision.
 
 ---
 
+## 2026-12-16 - Native discovery from backend-br/vagas GitHub issues
+
+**Decision:** Add one native source using GitHub's public REST API for open issues
+labelled `verificada`. The adapter accepts only issues (never pull requests), keeps
+the GitHub issue as source attribution, and extracts the first HTTP(S)
+application link only from the `Como se candidatar` / `How to apply` section. It
+never requests that external link.
+
+**Freshness and status:** Polling is bounded to three pages by default (ten maximum).
+Issues older than the configured maximum age (180 days by default), explicitly
+expired by a validity date, or whose body says applications/vacancy are closed
+are discarded. The adapter revisits eligible open issues regardless of the
+orchestrator's daily scan window, retaining their original publication date.
+The scan does not directly expire an existing job when an issue closes or expires.
+The separately scheduled `ExpireStaleJobsJob` expires active jobs whose last-seen
+timestamp is older than `JOB_STALE_AFTER_DAYS` (21 days by default); its execution
+in production has not been verified.
+
+**Failure visibility:** Invalid JSON and GitHub 403/429 errors fail the source scan;
+they are not represented as an empty result. Muse has no automatic connector and no
+Muse token is available here. Other proposed sources remain unimplemented.
+
+**Cross-source duplicate behavior:** Recognizable individual application URLs are
+canonicalized, allowing a posting already stored under that URL to be matched.
+General careers pages and forms use the issue URL instead, preventing unrelated
+issues with a shared application link from collapsing. The classification is
+conservative, so individual URLs outside recognized patterns may not deduplicate.
+The issue number also supplies a stable fingerprint across edits. For a previously linked
+issue, the orchestrator follows its most recent discovery to the current job
+fingerprint, including after another source updates the same job. Concurrent
+cross-source updates and issues without a prior link remain limitations. The existing
+ingestion store may reattribute the job when a later scan matches it. An existing
+canonical URL collision preserves both jobs rather than merging their history.
+
+**Remote policy:** For remote-only profiles, the catalog source requires explicit
+remote evidence in its extracted work model, location or labels. A country alone,
+historical mentions in the description, and explicit negation do not suffice.
+This source-specific policy is keyed by the catalog slug; manually created sources
+with a different slug do not receive this rule.
+
+**Verification:** The adapter, catalog-to-cron flow, identity and board behavior
+are exercised by the backend-br test suites. These tests use simulated GitHub
+responses; they do not establish production ingestion or deployment status.
+
+---
+
 ## 2026-09-04 - Provider review: RemoteOK tag search, AI jobs back to native, HiringCafe assisted
 
 **Decision:** re-probed every adapter endpoint live and changed only the three that were broken or

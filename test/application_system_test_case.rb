@@ -5,6 +5,17 @@ class ApplicationSystemTestCase < ActionDispatch::SystemTestCase
 
   ActionController::Base.allow_forgery_protection = true
 
+  # Capybara 3.40 uses a wildcard origin in its Chrome reset, which recent
+  # Chrome rejects. A new browser profile preserves isolation across all origins.
+  module ChromeSessionReset
+    def reset!
+      quit if @browser
+    end
+  end
+
+  require "capybara/selenium/driver_specializations/chrome_driver"
+  Capybara::Selenium::Driver::ChromeDriver.prepend(ChromeSessionReset)
+
   # Chrome can report a node replaced during a page swap as this inspector error
   # instead of a stale element. Translate only that exact message, optionally followed
   # by chromedriver's session line, so Capybara retries the lookup; every other

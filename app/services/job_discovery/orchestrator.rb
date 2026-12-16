@@ -92,22 +92,55 @@ module JobDiscovery
 
       def persist_scan_results(search_run:, source_scan:, source:, recorder:, discovery_counts:, candidates:)
         SourceScan.transaction do
+          previous_jobs_by_issue = {}
+          if source.adapter_key == "backend_br_github_issues"
+            ids = candidates.filter_map { |candidate| candidate[:external_job_id].presence }
+            previous_ids = DiscoveredJob.where(job_source: source, external_job_id: ids).where.not(job_id: nil).group(:external_job_id).maximum(:id).values
+            previous_jobs_by_issue = DiscoveredJob.where(id: previous_ids).includes(:job).to_h { |discovery| [ discovery.external_job_id, discovery.job ] }
+          end
+
+          existing_by_canonical = Job.where(canonical_url: candidates.filter_map { |candidate| candidate[:canonical_url] }).index_by(&:canonical_url) if source.adapter_key == "backend_br_github_issues"
+
+          # Reserve new canonical URLs for previously linked issues before processing
+          # any new issue, so input order cannot make a later update collide.
+          reserved_by_canonical = {}
+          if existing_by_canonical
+            candidates.each do |candidate|
+              previous_job = previous_jobs_by_issue[candidate[:external_job_id]]
+              canonical = candidate[:canonical_url]
+              next unless previous_job && %w[strong borderline].include?(candidate[:classification]) && canonical.present?
+              next if existing_by_canonical.key?(canonical)
+
+              existing_by_canonical[canonical] = previous_job
+              reserved_by_canonical[canonical] = previous_job
+            end
+          end
+
           accepted_jobs = []
           rejected_jobs = []
           counts = { accepted_count: 0, borderline_count: 0, rejected_count: 0, expired_count: 0 }
           local_discovered_count = 0
 
           candidates.each do |candidate|
+            if previous_jobs_by_issue[candidate[:external_job_id]].nil? && reserved_by_canonical.key?(candidate[:canonical_url]) && %w[strong borderline].include?(candidate[:classification])
+              candidate = candidate.merge(canonical_url: candidate[:source_url])
+            end
             discovered_job = persist_discovered_job(search_run:, source_scan:, source:, candidate:)
+            previous_job = previous_jobs_by_issue[candidate[:external_job_id]]
+            discovered_job.update!(job: previous_job) if previous_job
             local_discovered_count += 1
 
             case discovered_job.classification
             when "strong"
               counts[:accepted_count] += 1
-              accepted_jobs << ingestion_payload_for(discovered_job, "strong")
+              payload = ingestion_payload_for(discovered_job, "strong")
+              preserve_previous_identity!(payload, previous_job, existing_by_canonical) if previous_job
+              accepted_jobs << payload
             when "borderline"
               counts[:borderline_count] += 1
-              accepted_jobs << ingestion_payload_for(discovered_job, "borderline")
+              payload = ingestion_payload_for(discovered_job, "borderline")
+              preserve_previous_identity!(payload, previous_job, existing_by_canonical) if previous_job
+              accepted_jobs << payload
             when "expired"
               counts[:expired_count] += 1
               rejected_jobs << { title: discovered_job.title, company: discovered_job.company_name, reason: discovered_job.reason }
@@ -132,6 +165,18 @@ module JobDiscovery
             rejected_count: counts[:rejected_count],
             expired_count: counts[:expired_count]
           )
+        end
+      end
+
+      # Do not merge or overwrite distinct existing jobs when an issue changes its
+      # application URL to one already owned by another job.
+      def preserve_previous_identity!(payload, previous_job, existing_by_canonical)
+        payload[:fingerprint] = previous_job.fingerprint
+        owner = existing_by_canonical[payload[:canonical_url]]
+        if owner && owner.id != previous_job.id
+          payload[:canonical_url] = previous_job.canonical_url
+        else
+          existing_by_canonical[payload[:canonical_url]] = previous_job
         end
       end
 

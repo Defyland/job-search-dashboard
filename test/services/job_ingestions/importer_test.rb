@@ -99,6 +99,37 @@ class JobIngestions::ImporterTest < ActiveSupport::TestCase
     assert_equal 96, job_matches(:ruby_default).reload.score
   end
 
+  test "a duplicate canonical URL from another source reassigns the existing job to the latest source" do
+    JobSources::Catalog.seed!
+    existing = jobs(:ruby_role)
+    original_source_id = existing.job_source_id
+    payload = {
+      run: { window_label: "24h", trigger_source: "manual" },
+      jobs: [ {
+        title: existing.title,
+        company: existing.company_name,
+        apply_url: existing.apply_url,
+        canonical_url: existing.canonical_url,
+        source_name: "backend-br/vagas",
+        source_slug: "backend-br-vagas-github-issues",
+        source_kind: "platform",
+        source_url: "https://github.com/backend-br/vagas/issues/900",
+        remote_signal: "Remote Brasil",
+        location: "Brasil",
+        reason: "Cross-source canonical URL duplicate.",
+        stack_tags: [ "ruby", "ruby on rails" ],
+        match_strength: "strong"
+      } ]
+    }
+
+    result = JobIngestions::Importer.new(payload:).call
+
+    assert result.success?
+    assert_equal 1, Job.where(canonical_url: existing.canonical_url).count
+    assert_equal "backend-br-vagas-github-issues", existing.reload.job_source.slug
+    refute_equal original_source_id, existing.job_source_id
+  end
+
   test "recovers when a concurrent insert wins the job unique index race" do
     source = job_sources(:gupy)
     search_run = SearchRun.create!(trigger_source: :manual, status: :running, window_label: "24h", started_at: Time.current)

@@ -129,6 +129,15 @@ module JobDiscovery
 
       def remote_blocked?(remote_signal, haystack, source_slug)
         return false unless @criteria.profile.required_remote?
+        if source_slug == "backend-br-vagas-github-issues"
+          # The issue body may describe an earlier job or historical work model.
+          # This source's location, work-model section and labels are extracted
+          # into remote_signal; a country name alone does not establish remote work.
+          return true if remote_signal.to_s.match?(Policy::ONSITE_PATTERNS)
+          return true if remote_signal.to_s.match?(/\b(?:n[aã]o\s+(?:[ée]\s+)?|not\s+|non[-\s]+)(?:remot[oa]?|remote)\b/i)
+
+          return !remote_signal.to_s.match?(/\b(remot[oa]?|remote|home[\s-]?office)\b/i)
+        end
         return false if source_slug == "programathor" && remote_signal.to_s.match?(Policy::REMOTE_PATTERNS)
         return true if remote_signal.to_s.match?(Policy::ONSITE_PATTERNS)
         return true if haystack.match?(Policy::ONSITE_PATTERNS) && !remote_match?(haystack)

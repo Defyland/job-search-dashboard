@@ -124,6 +124,22 @@ module JobSources
 
     DEFAULTS = [
       {
+        name: "backend-br/vagas (GitHub Issues)",
+        slug: "backend-br-vagas-github-issues",
+        source_kind: :platform,
+        base_url: "https://github.com/backend-br/vagas",
+        host: "github.com",
+        priority: 30,
+        adapter_key: "backend_br_github_issues",
+        supports_backfill: true,
+        scan_window_days: 20,
+        settings: {
+          repository: "backend-br/vagas",
+          max_pages: 3,
+          max_age_days: 180
+        }
+      },
+      {
         name: "Gupy",
         slug: "gupy",
         source_kind: :ats,
