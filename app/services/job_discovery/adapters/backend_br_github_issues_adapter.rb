@@ -68,7 +68,7 @@ module JobDiscovery
           company = body[/^\s*(?:empresa|company)\s*:\s*(.+?)\s*$/i, 1].to_s.squish.presence
           title_without_location = title.sub(/\A\[[^\]]+\]\s*/, "")
           company ||= title_without_location[/\s+(?:na|no|at|@)\s+([^\n]+)\z/i, 1].to_s.squish.presence
-          company ||= title_without_location[/\s+[—–-]\s+([^\n]+)\z/i, 1].to_s.squish.presence
+          company ||= title_without_location[/.*\s+[—–-]\s+([^\n]+)\z/i, 1].to_s.squish.presence
           company ||= "backend-br/vagas"
           title = title.sub(/\s+(?:na|no|at|@|[—–-])\s+#{Regexp.escape(company)}\z/i, "").squish
           return if title.blank? || apply_url.blank? || CLOSED_TEXT.match?(body)

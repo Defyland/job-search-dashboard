@@ -73,6 +73,16 @@ class JobDiscovery::Adapters::BackendBrGithubIssuesAdapterTest < ActiveSupport::
     assert_equal "https://docs.google.com/forms/d/e/123/viewform", candidates.first[:apply_url]
   end
 
+  test "preserves stack in title when issue title has multiple separators" do
+    issue = issue_record(number: 12445, body: "### Modelo de trabalho\n\nRemoto\n\n### Localização\n\nBrasil\n\n### Como se candidatar\n\nhttps://jobs.example/apply/12445")
+    issue["title"] = "[Remoto] Desenvolvedor Fullstack Pleno - Java & Angular - DB1"
+
+    candidate = adapter(FakeFetcher.new([ issue ].to_json)).scan(source_scan: build_source_scan, window_days: 20).first
+
+    assert_equal "DB1", candidate[:company_name]
+    assert_equal "[Remoto] Desenvolvedor Fullstack Pleno - Java & Angular", candidate[:title]
+  end
+
   test "drops old, expired and closed-text candidates, PRs, invalid apply hosts and missing links" do
     scan = build_source_scan
     rows = [
